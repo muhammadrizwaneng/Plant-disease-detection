@@ -1,0 +1,40 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+
+# Build output
+dist/
+build/
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Python (ml-service)
+__pycache__/
+ml-service/.venv/
+ml-service/venv/
+*.pyc
+# Generated model artifacts (produce via train.py / bootstrap_model.py)
+ml-service/models/
+# PlantVillage dataset (downloaded locally for training)
+ml-service/data/
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+.qodo/

@@ -1,0 +1,11 @@
+# ml-service dependencies (Python 3.11+; installed in ml-service/.venv)
+fastapi>=0.111
+uvicorn[standard]>=0.30
+python-multipart>=0.0.9
+pillow>=10.3
+numpy<2
+
+# Real model: training + TFLite inference.
+# (For an inference-only / lighter deploy you can instead use ai-edge-litert
+#  or onnxruntime and drop full TensorFlow — see ml-service/README.md.)
+tensorflow==2.16.2

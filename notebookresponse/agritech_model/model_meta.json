@@ -1,0 +1,7 @@
+{
+  "img_size": 224,
+  "num_classes": 38,
+  "trained": true,
+  "source": "train_plantvillage_colab.ipynb",
+  "created": "2026-06-11T07:58:02"
+}

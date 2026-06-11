@@ -1,0 +1,7 @@
+{
+  "img_size": 224,
+  "num_classes": 38,
+  "trained": false,
+  "source": "bootstrap_model.py",
+  "created": "2026-05-22T09:50:36"
+}

@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AgriTech — Disease Tester</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: system-ui, sans-serif; background: #f0f4f0; min-height: 100vh; padding: 24px; }
+    h1 { color: #1a5c1a; font-size: 1.4rem; margin-bottom: 4px; }
+    p.sub { color: #555; font-size: 0.9rem; margin-bottom: 24px; }
+
+    .card { background: white; border-radius: 12px; padding: 24px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); max-width: 680px; margin: 0 auto; }
+
+    label { display: block; font-size: 0.85rem; font-weight: 600; color: #333; margin-bottom: 6px; }
+
+    .drop-zone {
+      border: 2px dashed #aed6ae;
+      border-radius: 10px;
+      padding: 32px;
+      text-align: center;
+      cursor: pointer;
+      transition: background 0.2s;
+      margin-bottom: 16px;
+      position: relative;
+    }
+    .drop-zone:hover, .drop-zone.over { background: #f0f9f0; border-color: #3a9a3a; }
+    .drop-zone input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+    .drop-zone .icon { font-size: 2.5rem; margin-bottom: 8px; }
+    .drop-zone .hint { color: #666; font-size: 0.9rem; }
+
+    #preview { display: none; width: 100%; max-height: 260px; object-fit: contain; border-radius: 8px; margin-bottom: 16px; border: 1px solid #e0e0e0; }
+
+    select, button {
+      width: 100%; padding: 10px 14px; border-radius: 8px; font-size: 0.95rem;
+      border: 1px solid #ccc; margin-bottom: 12px; display: block;
+    }
+    button {
+      background: #2e7d2e; color: white; border: none; font-weight: 600;
+      cursor: pointer; font-size: 1rem; padding: 12px;
+    }
+    button:hover { background: #256025; }
+    button:disabled { background: #aaa; cursor: not-allowed; }
+
+    #result { display: none; margin-top: 20px; }
+
+    .badge {
+      display: inline-block; padding: 4px 12px; border-radius: 20px;
+      font-size: 0.8rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
+    }
+    .badge.healthy  { background: #d4f4d4; color: #1a6b1a; }
+    .badge.diseased { background: #fde8e8; color: #b00; }
+    .badge.uncertain{ background: #fff3cd; color: #856404; }
+
+    .result-row { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid #f0f0f0; font-size: 0.9rem; }
+    .result-row:last-child { border-bottom: none; }
+    .result-row .key { color: #666; }
+    .result-row .val { font-weight: 600; color: #222; text-align: right; max-width: 60%; }
+
+    .advice-list { margin-top: 8px; padding-left: 18px; }
+    .advice-list li { font-size: 0.88rem; color: #333; margin-bottom: 4px; line-height: 1.5; }
+
+    .treatment-box {
+      background: #fff8e1; border-left: 4px solid #f59f00;
+      padding: 12px 16px; border-radius: 6px; margin-top: 12px;
+    }
+    .treatment-box h4 { font-size: 0.85rem; color: #856404; margin-bottom: 6px; }
+    .treatment-box .med { font-size: 1rem; font-weight: 700; color: #333; }
+    .treatment-box .dose { font-size: 0.85rem; color: #555; margin-top: 4px; }
+
+    .safety { font-size: 0.78rem; color: #888; margin-top: 14px; font-style: italic; line-height: 1.5; }
+    .error-box { background: #fde8e8; color: #b00; padding: 12px 16px; border-radius: 8px; font-size: 0.9rem; }
+
+    .confidence-bar { height: 8px; background: #e0e0e0; border-radius: 4px; margin-top: 4px; }
+    .confidence-fill { height: 100%; border-radius: 4px; background: #2e7d2e; transition: width 0.5s; }
+
+    .section-title { font-size: 0.78rem; font-weight: 700; color: #888; text-transform: uppercase; letter-spacing: 0.06em; margin: 16px 0 8px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>🌿 AgriTech — Disease Detector</h1>
+    <p class="sub">Upload any crop/leaf photo to get an AI disease diagnosis and medicine advice.</p>
+
+    <label>Crop photo</label>
+    <div class="drop-zone" id="dropZone">
+      <input type="file" id="fileInput" accept="image/*">
+      <div class="icon">📷</div>
+      <div class="hint">Click to choose or drag &amp; drop an image</div>
+    </div>
+    <img id="preview" alt="Preview">
+
+    <label for="cropSelect">Crop type (optional — helps accuracy)</label>
+    <select id="cropSelect">
+      <option value="">— select crop —</option>
+      <option value="wheat">Wheat</option>
+      <option value="rice">Rice</option>
+      <option value="cotton">Cotton</option>
+      <option value="tomato">Tomato</option>
+      <option value="potato">Potato</option>
+      <option value="corn">Corn / Maize</option>
+      <option value="apple">Apple</option>
+      <option value="grape">Grape</option>
+      <option value="pepper">Pepper</option>
+      <option value="cherry">Cherry</option>
+      <option value="peach">Peach</option>
+      <option value="strawberry">Strawberry</option>
+    </select>
+
+    <button id="btn" disabled>Analyze disease</button>
+
+    <div id="result"></div>
+  </div>
+
+  <script>
+    const API = 'http://localhost:4000/api/diagnosis';
+    const fileInput = document.getElementById('fileInput');
+    const preview   = document.getElementById('preview');
+    const btn       = document.getElementById('btn');
+    const result    = document.getElementById('result');
+    const dropZone  = document.getElementById('dropZone');
+
+    let selectedFile = null;
+
+    fileInput.addEventListener('change', () => loadFile(fileInput.files[0]));
+
+    dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('over'); });
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('over'));
+    dropZone.addEventListener('drop', e => {
+      e.preventDefault(); dropZone.classList.remove('over');
+      const f = e.dataTransfer.files[0];
+      if (f && f.type.startsWith('image/')) loadFile(f);
+    });
+
+    function loadFile(file) {
+      if (!file) return;
+      selectedFile = file;
+      const url = URL.createObjectURL(file);
+      preview.src = url;
+      preview.style.display = 'block';
+      btn.disabled = false;
+      result.style.display = 'none';
+      dropZone.querySelector('.hint').textContent = file.name;
+    }
+
+    btn.addEventListener('click', async () => {
+      if (!selectedFile) return;
+      btn.disabled = true;
+      btn.textContent = 'Analyzing…';
+      result.style.display = 'none';
+
+      const form = new FormData();
+      form.append('image', selectedFile);
+      const crop = document.getElementById('cropSelect').value;
+      if (crop) form.append('crop', crop);
+
+      try {
+        const res = await fetch(API, { method: 'POST', body: form });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Request failed');
+        renderResult(data);
+      } catch (err) {
+        result.innerHTML = `<div class="error-box">⚠️ ${err.message}<br><small>Make sure the backend is running on port 4000.</small></div>`;
+        result.style.display = 'block';
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Analyze disease';
+      }
+    });
+
+    function pct(v) { return Math.round(v * 100); }
+
+    function renderResult(d) {
+      const conf = pct(d.confidence);
+      let html = `
+        <div class="section-title">Diagnosis result</div>
+        <div class="result-row">
+          <span class="key">Status</span>
+          <span class="val"><span class="badge ${d.status}">${d.status}</span></span>
+        </div>
+        <div class="result-row">
+          <span class="key">Disease</span>
+          <span class="val">${d.disease ?? '—'}</span>
+        </div>
+        ${d.crop ? `<div class="result-row"><span class="key">Crop</span><span class="val">${d.crop}</span></div>` : ''}
+        <div class="result-row">
+          <span class="key">Severity</span>
+          <span class="val">${d.severity ?? '—'}</span>
+        </div>
+        <div class="result-row">
+          <span class="key">Confidence</span>
+          <span class="val">${conf}%
+            <div class="confidence-bar"><div class="confidence-fill" style="width:${conf}%"></div></div>
+          </span>
+        </div>
+        <div class="result-row">
+          <span class="key">AI provider</span>
+          <span class="val">${d.provider} ${d.modelTrained ? '✅' : '⚠️ untrained'}</span>
+        </div>`;
+
+      const steps = d.status === 'healthy' ? d.suggestions : d.advice;
+      if (steps && steps.length) {
+        html += `<div class="section-title">${d.status === 'healthy' ? 'Improvement tips' : 'Management steps'}</div>
+          <ul class="advice-list">${steps.map(a => `<li>${a}</li>`).join('')}</ul>`;
+      }
+
+      if (d.treatment) {
+        html += `
+          <div class="treatment-box">
+            <h4>💊 Recommended medicine</h4>
+            <div class="med">${d.treatment.medicineName}</div>
+            <div class="dose">Active: ${d.treatment.activeIngredient}</div>
+            <div class="dose">Dose: ${d.treatment.dosage}</div>
+          </div>`;
+      }
+
+      if (d.safetyNote) {
+        html += `<p class="safety">⚠️ ${d.safetyNote}</p>`;
+      }
+
+      result.innerHTML = html;
+      result.style.display = 'block';
+    }
+  </script>
+</body>
+</html>

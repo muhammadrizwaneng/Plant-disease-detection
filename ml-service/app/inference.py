@@ -16,6 +16,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import re
 from pathlib import Path
 from typing import Any, Optional
 
@@ -24,6 +25,18 @@ import tensorflow as tf
 from PIL import Image
 
 MODEL_DIR = Path(os.environ.get("MODEL_DIR", Path(__file__).resolve().parent.parent / "models"))
+
+
+def _norm_crop(value: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "", value.lower())
+
+
+CROP_ALIASES: dict[str, set[str]] = {
+    "bellpepper": {"pepperbell", "pepper", "bellpepper"},
+    "corn": {"cornmaize", "corn", "maize"},
+    "maize": {"cornmaize", "corn", "maize"},
+    "pepper": {"pepperbell", "pepper", "bellpepper"},
+}
 
 
 class Classifier:
@@ -65,6 +78,23 @@ class Classifier:
         if not labels or not all(isinstance(label, str) and label for label in labels):
             raise ValueError("labels.json must contain one non-empty string per model class.")
         return labels
+
+    @staticmethod
+    def _label_crop(label: str) -> str:
+        crop, _, _condition = label.partition("___")
+        return _norm_crop(crop)
+
+    def _crop_indices(self, crop_hint: str | None) -> list[int]:
+        if not crop_hint:
+            return list(range(len(self.labels)))
+
+        wanted = _norm_crop(crop_hint)
+        aliases = CROP_ALIASES.get(wanted, {wanted})
+        return [
+            idx
+            for idx, label in enumerate(self.labels)
+            if self._label_crop(label) in aliases
+        ]
 
     def _try_load(self) -> None:
         model_path = self.model_dir / "model.tflite"
@@ -109,7 +139,11 @@ class Classifier:
         self._input_quantization = inp.get("quantization", (0.0, 0))
         self.input_shape = [int(v) for v in inp["shape"].tolist()]
         self.output_shape = [int(v) for v in out["shape"].tolist()]
-        self.output_classes = int(np.prod(out["shape"][1:])) if len(out["shape"]) > 1 else int(out["shape"][0])
+        self.output_classes = (
+            int(np.prod(out["shape"][1:]))
+            if len(out["shape"]) > 1
+            else int(out["shape"][0])
+        )
 
         if len(self.labels) != self.output_classes:
             self.load_error = (
@@ -140,22 +174,44 @@ class Classifier:
             arr = arr.astype(self._input_dtype)
         return np.expand_dims(arr, axis=0)
 
-    def predict(self, image_bytes: bytes) -> dict:
+    def predict(self, image_bytes: bytes, crop_hint: str | None = None) -> dict:
         if not self.loaded or self._interpreter is None:
             raise RuntimeError("Model is not loaded.")
 
         x = self._preprocess(image_bytes)
         self._interpreter.set_tensor(self._input_index, x)
         self._interpreter.invoke()
-        probs = self._interpreter.get_tensor(self._output_index).reshape(-1).astype(np.float32)
+        probs = (
+            self._interpreter.get_tensor(self._output_index)
+            .reshape(-1)
+            .astype(np.float32)
+        )
 
         # Ensure a probability distribution even if the model emits logits.
         if not np.isclose(probs.sum(), 1.0, atol=1e-2) or probs.min() < 0:
             e = np.exp(probs - probs.max())
             probs = e / e.sum()
 
-        top = int(np.argmax(probs))
-        order = np.argsort(probs)[::-1][:3]
+        candidate_indices = self._crop_indices(crop_hint)
+        if not candidate_indices:
+            available = sorted({label.partition("___")[0] for label in self.labels})
+            raise ValueError(
+                f"Model has no classes for crop '{crop_hint}'. "
+                "Train/export a model with that crop or select one of: "
+                f"{', '.join(available)}."
+            )
+
+        if crop_hint:
+            masked = np.full_like(probs, -np.inf)
+            masked[candidate_indices] = probs[candidate_indices]
+            top = int(np.argmax(masked))
+            order = np.array(candidate_indices)[
+                np.argsort(probs[candidate_indices])[::-1][:3]
+            ]
+        else:
+            top = int(np.argmax(probs))
+            order = np.argsort(probs)[::-1][:3]
+
         return {
             "label": self.labels[top],
             "confidence": float(probs[top]),

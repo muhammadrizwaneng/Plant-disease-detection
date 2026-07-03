@@ -90,21 +90,9 @@
     </div>
     <img id="preview" alt="Preview">
 
-    <label for="cropSelect">Crop type (optional — helps accuracy)</label>
+    <label for="cropSelect">Crop type (required — prevents wrong-crop predictions)</label>
     <select id="cropSelect">
-      <option value="">— select crop —</option>
-      <option value="wheat">Wheat</option>
-      <option value="rice">Rice</option>
-      <option value="cotton">Cotton</option>
-      <option value="tomato">Tomato</option>
-      <option value="potato">Potato</option>
-      <option value="corn">Corn / Maize</option>
-      <option value="apple">Apple</option>
-      <option value="grape">Grape</option>
-      <option value="pepper">Pepper</option>
-      <option value="cherry">Cherry</option>
-      <option value="peach">Peach</option>
-      <option value="strawberry">Strawberry</option>
+      <option value="">Loading supported crops...</option>
     </select>
 
     <button id="btn" disabled>Analyze disease</button>
@@ -119,10 +107,14 @@
     const btn       = document.getElementById('btn');
     const result    = document.getElementById('result');
     const dropZone  = document.getElementById('dropZone');
+    const cropSelect = document.getElementById('cropSelect');
 
     let selectedFile = null;
 
+    loadSupportedCrops();
+
     fileInput.addEventListener('change', () => loadFile(fileInput.files[0]));
+    cropSelect.addEventListener('change', updateButton);
 
     dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('over'); });
     dropZone.addEventListener('dragleave', () => dropZone.classList.remove('over'));
@@ -138,21 +130,56 @@
       const url = URL.createObjectURL(file);
       preview.src = url;
       preview.style.display = 'block';
-      btn.disabled = false;
+      updateButton();
       result.style.display = 'none';
       dropZone.querySelector('.hint').textContent = file.name;
     }
 
+    function updateButton() {
+      btn.disabled = !(selectedFile && cropSelect.value);
+    }
+
+    function prettyCrop(name) {
+      return name.replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
+    }
+
+    async function loadSupportedCrops() {
+      try {
+        const res = await fetch('http://localhost:8000/health');
+        const data = await res.json();
+        const crops = Array.isArray(data.supportedCrops) ? data.supportedCrops : [];
+        cropSelect.innerHTML = '<option value="">— select trained crop —</option>' +
+          crops.map(c => `<option value="${c}">${prettyCrop(c)}</option>`).join('');
+      } catch {
+        cropSelect.innerHTML = `
+          <option value="">— select crop —</option>
+          <option value="Rice">Rice</option>
+          <option value="Cotton">Cotton</option>
+          <option value="Tomato">Tomato</option>
+          <option value="Potato">Potato</option>
+          <option value="Corn_(maize)">Corn / Maize</option>
+        `;
+      } finally {
+        updateButton();
+      }
+    }
+
     btn.addEventListener('click', async () => {
       if (!selectedFile) return;
+      const crop = cropSelect.value;
+      if (!crop) {
+        result.innerHTML = '<div class="error-box">Please select the crop first. This model should not guess crop type from disease classes.</div>';
+        result.style.display = 'block';
+        return;
+      }
+
       btn.disabled = true;
       btn.textContent = 'Analyzing…';
       result.style.display = 'none';
 
       const form = new FormData();
       form.append('image', selectedFile);
-      const crop = document.getElementById('cropSelect').value;
-      if (crop) form.append('crop', crop);
+      form.append('crop', crop);
 
       try {
         const res = await fetch(API, { method: 'POST', body: form });

@@ -47,6 +47,7 @@ def health() -> dict:
         "outputShape": classifier.output_shape,
         "outputClasses": classifier.output_classes,
         "modelSource": classifier.meta.get("source"),
+        "supportedCrops": sorted({label.partition("___")[0] for label in classifier.labels}),
         "confidenceThreshold": CONFIDENCE_THRESHOLD,
         "loadError": classifier.load_error,
     }
@@ -78,7 +79,10 @@ async def predict(
     except (UnidentifiedImageError, OSError):
         raise HTTPException(status_code=400, detail="Uploaded file is not a valid image.")
 
-    pred = classifier.predict(contents)
+    try:
+        pred = classifier.predict(contents, crop_hint=crop)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
     advisory = get_advisory(pred["label"])
 
     treatment = advisory["treatment"]

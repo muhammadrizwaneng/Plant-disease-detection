@@ -1,0 +1,22 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm --version)",
+      "Bash(npx --version)",
+      "Bash(pip3 --version)",
+      "Bash(git --version)",
+      "Bash(yarn --version)",
+      "Bash(git init *)",
+      "Bash(git config *)",
+      "Bash(mkdir -p backend/src/routes backend/src/services backend/src/data mobile ml-service docs)",
+      "Bash(npm install *)",
+      "Bash(npm run *)",
+      "Bash(npm test *)",
+      "Bash(./.venv/bin/python --version)",
+      "Bash(./.venv/bin/uvicorn --version)",
+      "Bash(./.venv/bin/uvicorn app.main:app --port 8000)",
+      "Bash(curl -s http://localhost:8000/health)",
+      "Bash(./.venv/bin/python -m json.tool)"
+    ]
+  }
+}
